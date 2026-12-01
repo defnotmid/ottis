@@ -42,7 +42,7 @@ parse_bundle :: proc(data: []u8, allocator := context.allocator) -> (Bundle, Err
 	context.allocator = allocator
 	b: Bundle
 	err: Error
-	if jerr := json.unmarshal(data, &b); jerr != nil {
+	if jerr := json.unmarshal(data, &b, .JSON); jerr != nil {
 		err = fmt.aprintf("bundle.json: %v", jerr)
 	} else if b.sample_rate <= 0 || b.samples_per_frame <= 0 || b.latent_dim <= 0 || b.conditioning_dim <= 0 {
 		err = fmt.aprintf("bundle.json: missing dimensions")
@@ -142,7 +142,7 @@ read_safetensors :: proc(tensors: ^map[string]Safetensor, data: []u8) -> Error {
 	if header > u64(len(data) - 8) do return fmt.aprintf("safetensors: truncated header")
 	n := int(header)
 	body := data[8 + n:]
-	root, perr := json.parse(data[8:][:n], parse_integers = true, allocator = context.temp_allocator)
+	root, perr := json.parse(data[8:][:n], .JSON, parse_integers = true, allocator = context.temp_allocator)
 	if perr != nil do return fmt.aprintf("safetensors: %v", perr)
 	object, is_object := root.(json.Object)
 	if !is_object do return fmt.aprintf("safetensors: header is not an object")
