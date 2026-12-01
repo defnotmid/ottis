@@ -119,7 +119,7 @@ forced alignment), `wav/` (audio files to mono, WAV writing), `main.odin`
 and WAV writing are [oicut](https://github.com/defnotmid/oicut) v0.1.16's,
 the one dependency outside the Odin install: clone it next to ottis and
 build with `-collection:deps=..`. ottis builds with Odin `dev-2026-12` or
-later (archive extraction uses its `core:compress/deflate`).
+later (the runtime is extracted with its `core:archive/zip`).
 `tools/fetch_third_party.sh` clones the upstream Pocket TTS sources, at the
 pinned commit the port follows, into `third_party/` (gitignored, not needed
 to build).

@@ -31,6 +31,11 @@ program that ships ottis carries these licences:
 | libopus | oicut's Opus decoder is a restructured port | `LICENSES/libopus-BSD-3-Clause.txt` |
 | Apple ALAC | oicut's ALAC decoder is a restructured port | `LICENSES/alac-Apache-2.0.txt` |
 
+Odin's core library is linked in too (zlib licence). Through `core:archive/zip`
+it brings ports of zlib-ng's deflate (zlib licence), libbzip2 (bzip2 licence)
+and the LZMA SDK's LZMA and PPMd (public domain); none asks for a notice in a
+binary.
+
 ## Behaviour ported from other projects
 
 - **Pocket TTS** (github.com/kyutai-labs/pocket-tts, MIT, Kyutai): text

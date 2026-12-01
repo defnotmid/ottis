@@ -7,6 +7,8 @@
 // hashes everything again.
 package assets
 
+import "core:archive"
+import "core:archive/zip"
 import "core:crypto/sha2"
 import "core:encoding/hex"
 import "core:fmt"
@@ -154,16 +156,22 @@ ensure_runtime :: proc(root: string, verify := false, progress: Progress = nil) 
 
 	ensure(root, RUNTIME_ARCHIVE, verify, progress) or_return
 	if !present do say(progress, "extracting %s", RUNTIME.library)
-	archive, rerr := os.read_entire_file(path_in(root, RUNTIME_ARCHIVE.path), context.allocator)
-	if rerr != nil do return "", fmt.aprintf("reading %s: %v", RUNTIME_ARCHIVE.path, rerr)
-	defer delete(archive)
-	make_dirs(dir) or_return
-	files := extract(archive, members[:]) or_return
-	defer {
-		for f in files do delete(f)
-		delete(files)
+	r: zip.Reader
+	if zerr := zip.open(&r, path_in(root, RUNTIME_ARCHIVE.path)); zerr != nil do return "", fmt.aprintf("opening %s: %v", RUNTIME_ARCHIVE.path, zerr)
+	defer zip.close(&r)
+	// Every member is found before any is written.
+	found: [len(members)]archive.Handle
+	for m, i in members {
+		fi, ferr := zip.find(&r, m)
+		if ferr != nil do return "", fmt.aprintf("%s has no %s: %v", RUNTIME_ARCHIVE.path, m, ferr)
+		found[i] = fi.handle
 	}
-	for data, i in files {
+	make_dirs(dir) or_return
+	buf: [dynamic]u8
+	defer delete(buf)
+	for handle, i in found {
+		if xerr := zip.extract(&r, handle, &buf); xerr != nil do return "", fmt.aprintf("extracting %s: %v", members[i], xerr)
+		data := buf[:]
 		path := path_in(dir, names[i])
 		if present {
 			if existing, eerr := os.read_entire_file(path, context.temp_allocator); eerr == nil && mem.compare(existing, data) == 0 {

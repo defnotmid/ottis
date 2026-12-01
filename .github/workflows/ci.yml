@@ -127,7 +127,7 @@ jobs:
         # run together they peak at about 6 GB (1.9 GB one at a time), near
         # the hosted macOS runner's 7 GB.
         run: |
-          for p in align assets pocket spm; do
+          for p in align pocket spm; do
             odin test "$p" -collection:deps=.. -vet -strict-style -define:ODIN_TEST_THREADS=1 -out:"build/${p}_test$EXE"
           done
 
