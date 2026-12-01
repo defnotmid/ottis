@@ -14,7 +14,7 @@ concurrency:
 
 env:
   # The Odin nightly ottis is developed against (same pin as onimite).
-  ODIN_VERSION: dev-2026-11a
+  ODIN_VERSION: dev-2026-12
 
 # ottis reads oicut (audio decoding and WAV writing) through
 # `-collection:deps=..`, so the job checks it out beside ottis, at the tag the
@@ -51,7 +51,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: defnotmid/oicut
-          ref: v0.1.0
+          ref: v0.1.16
           path: oicut
 
       - name: Cache Odin

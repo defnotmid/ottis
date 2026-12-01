@@ -72,7 +72,7 @@ extract_zip :: proc(zip: []u8, members: []string, files: [][]u8, found: []bool) 
 			// inflating would run to the end of whatever the data holds.
 			if size == 0 do break
 			out: [dynamic]u8
-			if zerr := deflate.inflate_raw(&out, data, expected_output_size = size); zerr != nil {
+			if zerr := deflate.decompress_raw(&out, data, expected_output_size = size); zerr != nil {
 				delete(out)
 				return fmt.aprintf("zip: inflating %s: %v", name, zerr)
 			}
