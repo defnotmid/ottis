@@ -126,6 +126,12 @@ pool. On v0.0.14 (2026-11-10, a loaded 9900X3D) a 5.68 s line takes
 1.9-2.5 s on one core (2.3-3.0x real time): backbone 56%, alignment 18%,
 decode 17%, flow 5%, text and prompt 2-3%.
 
+`tools/bench.sh OUT_DIR` repeats a one-core measurement at a revision:
+ottis and its CI's oicut built from git, one warm-up, then 9 runs of the
+test paragraph (voice george, seed 12) pinned to the core a lone thread
+lands on, with the median, minimum and maximum of each phase. Every run
+must give the same samples.
+
 Verified: tokenizer ids equal SentencePiece's (`odin test spm`). CI
 (`.github/workflows/ci.yml`, since 2026-11-16) builds with `-vet
 -strict-style` on Linux x64 and arm64, macOS arm64 and Windows x64, fetches
