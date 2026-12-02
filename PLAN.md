@@ -2,9 +2,10 @@
 
 A native Odin port of Kyutai's Pocket TTS, specific to that one model, with a
 permissive phonemizer beside it. CPU first on Linux x86-64 (AVX-512) and macOS
-arm64 (NEON); Slang compute later through SDL_GPU (SPIR-V + MSL), the way
-../paf, ../oasic and ../onimite build their shaders. First consumer: onimite
-(voice tracks, word-level captions, lip-sync).
+arm64 (NEON); GPU compute later on oplat (Vulkan 1.3, Metal 3), the shaders
+GLSL ES 3.1 compiled at run time by oksl to SPIR-V and MSL, as ovg and o3d
+compile theirs. First consumer: onimite (voice tracks, word-level captions,
+lip-sync).
 
 Research date 2026-10-12, against upstream `kyutai-labs/pocket-tts` main
 @ b94db17.
@@ -60,13 +61,13 @@ text/             normalize, chunking, SentencePiece Unigram (tokenizer.json)
 align/            word timings from backbone attention
 phon/             phonemizer: phone set, lexicon, OOV model, durations, visemes
 audio/            wav io, polyphase resampler
-shaders/          later: *.slang -> spv/msl, build.sh as in paf/onimite
+shaders/          later: GLSL ES 3.1 compute, compiled by oksl at run time
 ```
 
-Kernel inventory (each later becomes one `cs_main`): attention step with KV
-append and interleaved RoPE; MLP (linear, GELU-tanh, linear); LayerNorm
-variants; adaLN res block; streaming conv1d, convT1d (normal and depthwise);
-ELU; windowed attention for Mimi (ring buffer of 250).
+Kernel inventory (each later becomes one compute shader): attention step
+with KV append and interleaved RoPE; MLP (linear, GELU-tanh, linear);
+LayerNorm variants; adaLN res block; streaming conv1d, convT1d (normal and
+depthwise); ELU; windowed attention for Mimi (ring buffer of 250).
 
 ## Oracle (never committed)
 
@@ -92,10 +93,11 @@ as at 8 or more ONNX Runtime gave other samples).
 
 What landed differs from the sketch below in three ways:
 
-- Self-contained: the binary downloads and SHA-256-verifies the pinned ORT
-  1.30.0 release for its platform (libcurl on Linux/macOS, WinHTTP on
-  Windows), extracts the library (tar.gz / zip in Odin) and loads it with
-  `core:dynlib`; nothing is linked or installed.
+- Self-contained: the binary downloads and SHA-256-verifies ONNX Runtime
+  1.30.0's NuGet package, every platform's library in one (libcurl on
+  Linux/macOS, WinHTTP on Windows), extracts its platform's library with
+  Odin's `core:archive/zip` and loads it with `core:dynlib`; nothing is
+  linked or installed.
 - Word timings come from forced alignment (`align/`): wav2vec2-base-960h
   (ONNX, Apache-2.0) and a CTC Viterbi pass over each chunk's transcript,
   20 ms frames, wildcards for words it cannot spell. It replaced a first
@@ -165,7 +167,7 @@ sequential single-thread sessions) and a checksum-pinned fetch script like
   not output attention or queries), so words are timed by the phonemizer's
   duration estimate inside each chunk; the current `english` checkpoint
   (2026-09_2, tanh GELU fix) until someone re-exports; one dependency
-  (~20 MB library per platform); no path to Slang.
+  (~20 MB library per platform); no path to the GPU kernels.
 - Afterwards it is the native port's oracle for the 2026-04 checkpoint, the
   way dangersnail's CPU ORT lane is its semantic oracle; the native port then
   replaces it, one path in the end.
@@ -198,9 +200,10 @@ Each one lands with a parity test against the oracle.
    accumulate, one worker path splitting GEMV rows, Mimi pipelined against
    the backbone. macOS: same `#simd` kernels on NEON; Accelerate only if a
    profile shows it wins, and then as the one path on that platform.
-8. **Slang.** One shader per kernel, SDL_GPU compute, KV cache and conv state
-   resident on the GPU; the CPU path is the parity oracle, as onimite's
-   software backend is for its renderer.
+8. **GPU compute.** One oksl compute shader per kernel on oplat's GPU
+   (Vulkan 1.3, Metal 3), KV cache and conv state resident on the GPU; the
+   CPU path is the parity oracle, as onimite's software backend is for its
+   renderer.
 
 ## Phonemizer
 
