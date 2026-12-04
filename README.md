@@ -8,7 +8,8 @@ through ONNX Runtime and writes a WAV plus a Whisper-style JSON of when each
 word is spoken, which onimite's `captions{}` reads as is.
 
 ```sh
-git clone -b v0.1.16 https://github.com/defnotmid/oicut ../oicut   # next to ottis
+git clone -b v0.1.18 https://github.com/defnotmid/oicut ../oicut   # next to ottis
+git clone -b v0.1.15 https://github.com/defnotmid/oplat ../oplat   # next to ottis
 mkdir -p build
 odin build . -o:speed -collection:deps=.. -out:build/ottis
 build/ottis say "The keeper climbed the spiral stairs." -o line.wav -words line.json
@@ -85,7 +86,7 @@ pocket.synthesize(&engine, &voice, "Hello there.", pocket.DEFAULT_OPTIONS, &resu
 // the result owns all of it: the text it was spoken from may go
 pocket.result_destroy(&result)                     // frees it where it was made
 
-// several lines over the caller's pool (oicut's common.Work_Pool; nil runs
+// several lines over the caller's pool (oplat's work.Pool; nil runs
 // them in order on this thread), each line's failure in its result's err:
 jobs := []pocket.Job{{&voice, "Hello there.", pocket.DEFAULT_OPTIONS}, {&voice, "Goodbye.", pocket.DEFAULT_OPTIONS}}
 results := make([]pocket.Result, len(jobs))
@@ -116,9 +117,10 @@ Runtime C API, loaded at run time), `spm/` (SentencePiece Unigram
 tokenizer), `pocket/` (chunking, generation, loudness), `align/` (resampling, CTC
 forced alignment), `wav/` (audio files to mono, WAV writing), `main.odin`
 (CLI). `PLAN.md` holds the plan, including the native port. Audio decoding
-and WAV writing are [oicut](https://github.com/defnotmid/oicut) v0.1.16's,
-the one dependency outside the Odin install: clone it next to ottis and
-build with `-collection:deps=..`. ottis builds with Odin `dev-2026-12` or
+and WAV writing are [oicut](https://github.com/defnotmid/oicut) v0.1.18's,
+and the batch's thread pool is [oplat](https://github.com/defnotmid/oplat)
+v0.1.15's: the two dependencies outside the Odin install. Clone them next
+to ottis and build with `-collection:deps=..`. ottis builds with Odin `dev-2026-12` or
 later (the runtime is extracted with its `core:archive/zip`).
 `tools/fetch_third_party.sh` clones the upstream Pocket TTS sources, at the
 pinned commit the port follows, into `third_party/` (gitignored, not needed

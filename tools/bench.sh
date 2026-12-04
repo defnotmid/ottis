@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Times `ottis say` at a revision on one core. Builds ottis and the oicut its
-# CI pins from git (not the working copies) as the README builds them. Says
+# Times `ottis say` at a revision on one core. Builds ottis and the
+# repositories its CI checks out beside it (oicut, oplat), each at the ref
+# CI pins, from git (not the working copies) as the README builds them. Says
 # one fixed text once to warm up, then RUNS times pinned to one core, and
 # prints the median, minimum and maximum of each phase with where and how it
 # ran. Every run must give the same samples; it exits 1 when they differ.
@@ -9,8 +10,8 @@
 #   tools/bench.sh OUT_DIR [RUNS]     RUNS defaults to 9; 0 builds and warms up only
 #
 # The text is TWO_CHUNKS from pocket/tts_test.odin at the revision, with voice
-# george, seed 12. Env: OTTIS_REV (default HEAD), OICUT_REV (default the ref
-# the revision's CI checks oicut out at, from ../oicut), CPU (default the core
+# george, seed 12; the dependencies come from their clones next to ottis
+# (../oicut, ../oplat). Env: OTTIS_REV (default HEAD), CPU (default the core
 # with the top amd_pstate prefcore ranking, where a lone thread lands).
 set -euo pipefail
 
@@ -30,14 +31,16 @@ if [[ -z ${CPU:-} ]]; then
 	[[ -n $CPU ]] || { echo "no amd_pstate prefcore ranking: set CPU to the core to pin" >&2; exit 1; }
 fi
 
-mkdir -p "$out/deps/ottis" "$out/deps/oicut" "$out/runs"
+mkdir -p "$out/deps/ottis" "$out/runs"
 git archive "$ottis_rev" | tar -x -C "$out/deps/ottis"
-if [[ -z ${OICUT_REV:-} ]]; then
-	OICUT_REV=$(awk '/repository: *defnotmid\/oicut/ { want = 1 } want && /ref:/ { print $2; exit }' \
-		"$out/deps/ottis/.github/workflows/ci.yml" 2>/dev/null || true)
-	[[ -n $OICUT_REV ]] || { echo "$ottis_rev's CI pins no oicut ref: set OICUT_REV" >&2; exit 1; }
-fi
-git -C ../oicut archive "$OICUT_REV" | tar -x -C "$out/deps/oicut"
+# name ref, for each repository the revision's CI checks out beside ottis
+deps=$(awk '/repository: *defnotmid\// { n = split($2, r, "/"); name = r[n] }
+	name != "" && /ref:/ { print name, $2; name = "" }' "$out/deps/ottis/.github/workflows/ci.yml" 2>/dev/null || true)
+[[ -n $deps ]] || { echo "$ottis_rev's CI checks out no dependency" >&2; exit 1; }
+while read -r name ref; do
+	mkdir -p "$out/deps/$name"
+	git -C "../$name" archive "$ref" | tar -x -C "$out/deps/$name"
+done <<< "$deps"
 
 sed -n 's/^TWO_CHUNKS :: "\(.*\)"$/\1/p' "$out/deps/ottis/pocket/tts_test.odin" > "$out/text.txt"
 [[ -s $out/text.txt ]] || { echo "no TWO_CHUNKS in $ottis_rev's pocket/tts_test.odin" >&2; exit 1; }
@@ -53,7 +56,7 @@ cpudir=/sys/devices/system/cpu/cpu$CPU
 	echo "core      $CPU: L3 $(cat "$cpudir/cache/index3/size"), governor $(cat "$cpudir/cpufreq/scaling_governor"), prefcore rank $(cat "$cpudir/cpufreq/amd_pstate_prefcore_ranking" 2>/dev/null || echo -), boost $(cat /sys/devices/system/cpu/cpufreq/boost 2>/dev/null || echo -)"
 	echo "odin      $(odin version)"
 	echo "ottis     $ottis_rev $(git rev-parse "$ottis_rev^{commit}")"
-	echo "oicut     $OICUT_REV $(git -C ../oicut rev-parse "$OICUT_REV^{commit}")"
+	while read -r name ref; do printf '%-9s %s %s\n' "$name" "$ref" "$(git -C "../$name" rev-parse "$ref^{commit}")"; done <<< "$deps"
 	echo "build     ${build[*]}"
 	echo "binary    $(stat -c %s "$out/ottis") bytes"
 	echo "data      ${OTTIS_DATA:-the default data directory}"

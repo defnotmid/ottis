@@ -15,7 +15,7 @@ import "core:path/filepath"
 import "core:strings"
 import "core:sync"
 import "core:time"
-import "deps:oicut/common"
+import work "deps:oplat/work"
 import "../align"
 import "../assets"
 import "../ort"
@@ -536,7 +536,7 @@ Job :: struct {
 // own; see `Result`), which must be thread-safe when the pool
 // runs tasks at once. A line's scratch is the running thread's temp
 // allocator (see `synthesize`).
-synthesize_batch :: proc(e: ^Engine, pool: ^common.Work_Pool, jobs: []Job, results: []Result, allocator := context.allocator) {
+synthesize_batch :: proc(e: ^Engine, pool: ^work.Pool, jobs: []Job, results: []Result, allocator := context.allocator) {
 	assert(len(results) == len(jobs))
 	Batch :: struct {
 		e:         ^Engine,
@@ -557,7 +557,7 @@ synthesize_batch :: proc(e: ^Engine, pool: ^common.Work_Pool, jobs: []Job, resul
 	}
 	b := Batch{e, jobs, results, allocator, 0}
 	if pool == nil do lines(&b, 0, len(jobs))
-	else do pool.run(pool, len(jobs), lines, &b)
+	else do _ = work.run(pool, len(jobs), lines, &b)
 }
 
 @(private)

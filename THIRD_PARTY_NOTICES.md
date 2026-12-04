@@ -21,15 +21,18 @@ presenting generated audio as genuine recordings of real people or events.
 ## Built into ottis
 
 Audio files are decoded and WAVs written by
-[oicut](https://github.com/defnotmid/oicut) v0.1.16 (`deps:oicut/audio`,
-`deps:oicut/audio/wav`), and the mascot tool's PNGs by its image package. A
-program that ships ottis carries these licences:
+[oicut](https://github.com/defnotmid/oicut) v0.1.18 (`deps:oicut/audio`,
+`deps:oicut/audio/wav`), and the mascot tool's PNGs by its image package;
+`synthesize_batch` spreads lines over [oplat](https://github.com/defnotmid/oplat)
+v0.1.15's thread pool (`deps:oplat/work`). A program that ships ottis carries
+these licences:
 
 | Component | In ottis | Licence file |
 | --- | --- | --- |
 | oicut | audio decoding (WAV, FLAC, MP3, Ogg Vorbis and Opus, MP4/M4A, WebM), WAV writing | `LICENSES/oicut-MIT.txt` |
 | libopus | oicut's Opus decoder is a restructured port | `LICENSES/libopus-BSD-3-Clause.txt` |
 | Apple ALAC | oicut's ALAC decoder is a restructured port | `LICENSES/alac-Apache-2.0.txt` |
+| oplat | the thread pool `synthesize_batch` runs lines on (`work.Pool`) | `LICENSES/oplat-MIT.txt` |
 
 Odin's core library is linked in too (zlib licence). Through `core:archive/zip`
 it brings ports of zlib-ng's deflate (zlib licence), libbzip2 (bzip2 licence)

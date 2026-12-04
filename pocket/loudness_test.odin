@@ -4,7 +4,7 @@ import "core:log"
 import "core:math"
 import "core:os"
 import "core:testing"
-import "deps:oicut/common"
+import work "deps:oplat/work"
 import "../assets"
 
 // `seconds` of a sine at `hz` peaking at `peak_db` dBFS.
@@ -106,10 +106,10 @@ voices_speak_at_one_loudness :: proc(t: ^testing.T) {
 	for &v, i in voices do jobs[i] = {&v, "Each voice is a few megabytes, fetched the first time you use it.", options}
 	results := make([]Result, len(jobs), context.temp_allocator)
 	defer for &r in results do result_destroy(&r)
-	pool: common.Static_Pool
-	common.init_static_pool(&pool, clamp(os.get_processor_core_count(), 1, 8) - 1)
-	synthesize_batch(&e, &pool.work_pool, jobs, results)
-	common.destroy_static_pool(&pool)
+	pool: work.Pool
+	testing.expect(t, work.pool_init(&pool, clamp(os.get_processor_core_count(), 1, 8) - 1))
+	synthesize_batch(&e, &pool, jobs, results)
+	work.pool_destroy(&pool)
 
 	lo, hi := math.inf_f64(1), math.inf_f64(-1)
 	for &r, i in results {

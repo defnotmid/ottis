@@ -7,7 +7,7 @@ import "core:os"
 import "core:slice"
 import "core:strings"
 import "core:testing"
-import "deps:oicut/common"
+import work "deps:oplat/work"
 import "../assets"
 
 @(private = "file")
@@ -166,10 +166,10 @@ a_batch_gives_each_line_its_own_samples :: proc(t: ^testing.T) {
 		delete(pooled)
 	}
 	for &r, i in alone do r.err = synthesize(&e, &voice, texts[i], DEFAULT_OPTIONS, &r)
-	pool: common.Static_Pool
-	common.init_static_pool(&pool, 2)
-	synthesize_batch(&e, &pool.work_pool, jobs, pooled)
-	common.destroy_static_pool(&pool)
+	pool: work.Pool
+	testing.expect(t, work.pool_init(&pool, 2))
+	synthesize_batch(&e, &pool, jobs, pooled)
+	work.pool_destroy(&pool)
 	in_temp := make([]Result, len(jobs), context.temp_allocator)
 	synthesize_batch(&e, nil, jobs, in_temp, context.temp_allocator)
 
