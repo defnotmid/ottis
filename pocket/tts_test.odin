@@ -6,6 +6,7 @@ import "core:mem"
 import "core:os"
 import "core:slice"
 import "core:strings"
+import "core:sync"
 import "core:testing"
 import work "deps:oplat/work"
 import "../assets"
@@ -184,8 +185,9 @@ a_batch_gives_each_line_its_own_samples :: proc(t: ^testing.T) {
 }
 
 // A batch run from a job whose stop flag is already set speaks no line, and
-// each line's result says so in its err, through the pool's tasks (3 lines)
-// and run's one-task path (1 line). No line runs, so no model is needed.
+// each line's result says so in its err: over the pool's lanes (3 lines),
+// on one lane (1 line) and with no pool (2 lines, on the job's thread). No
+// line runs, so no model is needed.
 @(test)
 a_stopped_batch_marks_the_lines_it_did_not_run :: proc(t: ^testing.T) {
 	pool: work.Pool
@@ -197,10 +199,15 @@ a_stopped_batch_marks_the_lines_it_did_not_run :: proc(t: ^testing.T) {
 		results:   []Result,
 		allocator: mem.Allocator,
 	}
-	for count in ([]int{3, 1}) {
+	Case :: struct {
+		pool:  ^work.Pool,
+		count: int,
+	}
+	for c in ([]Case{{&pool, 3}, {&pool, 1}, {nil, 2}}) {
+		count := c.count
 		jobs := make([]Job, count, context.temp_allocator)
 		results := make([]Result, count, context.temp_allocator)
-		run := Run{&pool, jobs, results, context.allocator}
+		run := Run{c.pool, jobs, results, context.allocator}
 		stop := true
 		job := work.Job {
 			procedure = proc(data: rawptr) {
@@ -216,6 +223,60 @@ a_stopped_batch_marks_the_lines_it_did_not_run :: proc(t: ^testing.T) {
 			testing.expectf(t, r.err != nil && len(r.audio) == 0, "a line of a stopped batch of %d says nothing of not running", count)
 			result_destroy(&r)
 		}
+	}
+}
+
+// A job stopped while a batch's line runs lets that line finish and takes no
+// other: its lanes claim no line once the flag is set. The flag is set from
+// the batch's allocator, which the first line is the first to use; with no
+// pool the lines run in order on the job's thread, which a pool with no
+// threads runs the job on.
+@(test)
+a_batch_stopped_during_a_line_finishes_it_and_starts_no_other :: proc(t: ^testing.T) {
+	e: Engine
+	voice: Voice
+	if !open_model(&e, &voice) do return
+	defer engine_destroy(&e)
+	defer voice_destroy(&voice)
+
+	Stopping :: struct {
+		stop:   ^bool,
+		parent: mem.Allocator,
+	}
+	stopping_proc :: proc(data: rawptr, mode: mem.Allocator_Mode, size, alignment: int, old_memory: rawptr, old_size: int, loc := #caller_location) -> ([]byte, mem.Allocator_Error) {
+		s := (^Stopping)(data)
+		sync.atomic_store(s.stop, true)
+		return s.parent.procedure(s.parent.data, mode, size, alignment, old_memory, old_size, loc)
+	}
+	stop: bool
+	stopping := Stopping{&stop, context.allocator}
+
+	Run :: struct {
+		e:         ^Engine,
+		jobs:      []Job,
+		results:   []Result,
+		allocator: mem.Allocator,
+	}
+	jobs := []Job{{&voice, "The lamp is lit.", DEFAULT_OPTIONS}, {&voice, "The gulls wheeled.", DEFAULT_OPTIONS}, {&voice, "Rain struck the glass.", DEFAULT_OPTIONS}}
+	results: [3]Result
+	defer for &r in results do result_destroy(&r)
+	run := Run{&e, jobs, results[:], {stopping_proc, &stopping}}
+	pool: work.Pool
+	if !testing.expect(t, work.pool_init(&pool, 0)) do return
+	defer work.pool_destroy(&pool)
+	job := work.Job {
+		procedure = proc(data: rawptr) {
+			r := (^Run)(data)
+			synthesize_batch(r.e, nil, r.jobs, r.results, r.allocator)
+		},
+		data      = &run,
+		stop      = &stop,
+	}
+	work.spawn(&pool, &job, .High)
+	work.join(&job)
+	testing.expectf(t, results[0].err == nil && len(results[0].audio) > 0, "the line running when the job stopped did not finish: %v", results[0].err)
+	for r, i in results[1:] {
+		testing.expectf(t, r.err != nil && len(r.audio) == 0, "line %d started after the job stopped", i + 1)
 	}
 }
 

@@ -21,10 +21,10 @@ presenting generated audio as genuine recordings of real people or events.
 ## Built into ottis
 
 Audio files are decoded and WAVs written by
-[oicut](https://github.com/defnotmid/oicut) v0.1.18 (`deps:oicut/audio`,
+[oicut](https://github.com/defnotmid/oicut) v0.1.19 (`deps:oicut/audio`,
 `deps:oicut/audio/wav`), and the mascot tool's PNGs by its image package;
 `synthesize_batch` spreads lines over [oplat](https://github.com/defnotmid/oplat)
-v0.1.15's thread pool (`deps:oplat/work`). A program that ships ottis carries
+v0.1.17's thread pool (`deps:oplat/work`). A program that ships ottis carries
 these licences:
 
 | Component | In ottis | Licence file |
