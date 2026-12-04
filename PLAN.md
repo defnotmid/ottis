@@ -122,7 +122,7 @@ about 2% of real time at 4 threads per graph.
 
 Since v0.0.7 every graph runs on the thread that calls it (one intra-op and
 one inter-op thread), and a batch spreads whole lines over the caller's
-pool. On v0.0.14 (2026-11-10, a loaded 9900X3D) a 5.68 s line takes
+lanes. On v0.0.14 (2026-11-10, a loaded 9900X3D) a 5.68 s line takes
 1.9-2.5 s on one core (2.3-3.0x real time): backbone 56%, alignment 18%,
 decode 17%, flow 5%, text and prompt 2-3%.
 

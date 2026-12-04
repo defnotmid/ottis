@@ -8,8 +8,8 @@ through ONNX Runtime and writes a WAV plus a Whisper-style JSON of when each
 word is spoken, which onimite's `captions{}` reads as is.
 
 ```sh
-git clone -b v0.1.20 https://github.com/defnotmid/oicut ../oicut   # next to ottis
-git clone -b v0.1.18 https://github.com/defnotmid/oplat ../oplat   # next to ottis
+git clone -b v0.1.22 https://github.com/defnotmid/oicut ../oicut   # next to ottis
+git clone -b v0.1.24 https://github.com/defnotmid/oplat ../oplat   # next to ottis
 mkdir -p build
 odin build . -o:speed -collection:deps=.. -out:build/ottis
 build/ottis say "The keeper climbed the spiral stairs." -o line.wav -words line.json
@@ -59,8 +59,8 @@ the mix's: a limiter after the voices, as onimite's master has.
 **Determinism**: the only randomness is the flow head's noise, drawn from
 ottis's own seeded generator; the same text, voice and `-seed` give the same
 samples on a given CPU (`say` prints their SHA-256). Every graph runs on
-one thread, so neither the machine's core count nor a caller's pool changes
-them.
+one thread, so neither the machine's core count nor the lanes a caller runs
+changes them.
 
 ## As a library
 
@@ -86,11 +86,12 @@ pocket.synthesize(&engine, &voice, "Hello there.", pocket.DEFAULT_OPTIONS, &resu
 // the result owns all of it: the text it was spoken from may go
 pocket.result_destroy(&result)                     // frees it where it was made
 
-// several lines over the caller's pool (oplat's work.Pool; nil runs
-// them in order on this thread), each line's failure in its result's err:
+// several lines, each line's failure in its result's err: lane code
+// (oplat's work), called with the same arguments on every lane the caller
+// runs; on a thread that is no lane the lines run in order:
 jobs := []pocket.Job{{&voice, "Hello there.", pocket.DEFAULT_OPTIONS}, {&voice, "Goodbye.", pocket.DEFAULT_OPTIONS}}
 results := make([]pocket.Result, len(jobs))
-pocket.synthesize_batch(&engine, pool, jobs, results)
+pocket.synthesize_batch(&engine, jobs, results)
 ```
 
 ottis starts no threads, and ONNX Runtime runs no graph on threads of its
@@ -99,9 +100,9 @@ one idle thread). After `engine_init` the engine is read-only (but for the
 encoder, which the first `voice_clone` loads under a lock):
 `synthesize` can run on several threads at once with their own `Result`s,
 and gives the same samples as when run alone. `synthesize_batch` spreads
-whole lines over the pool, so a batch takes as many cores, and as much
-memory (at its peak about 140 MB per line in flight on Linux x64), as the
-pool runs tasks at once. Sessions keep no memory arena, so a line's memory
+whole lines over the caller's lanes, so a batch takes as many cores, and as
+much memory (at its peak about 140 MB per line in flight on Linux x64), as
+there are lanes. Sessions keep no memory arena, so a line's memory
 is freed when it ends (the C allocator may hold it until trimmed). `pocket.VERSION` changes whenever the output for the
 same inputs does: a store of synthesized lines keys on it, the pins in
 `assets`, the text, the voice and the options.
@@ -117,9 +118,9 @@ Runtime C API, loaded at run time), `spm/` (SentencePiece Unigram
 tokenizer), `pocket/` (chunking, generation, loudness), `align/` (resampling, CTC
 forced alignment), `wav/` (audio files to mono, WAV writing), `main.odin`
 (CLI). `PLAN.md` holds the plan, including the native port. Audio decoding
-and WAV writing are [oicut](https://github.com/defnotmid/oicut) v0.1.20's,
-and the batch's thread pool is [oplat](https://github.com/defnotmid/oplat)
-v0.1.18's: the two dependencies outside the Odin install. Clone them next
+and WAV writing are [oicut](https://github.com/defnotmid/oicut) v0.1.22's,
+and the batch's lanes are [oplat](https://github.com/defnotmid/oplat)
+v0.1.24's: the two dependencies outside the Odin install. Clone them next
 to ottis and build with `-collection:deps=..`. ottis builds with Odin `dev-2026-12` or
 later (the runtime is extracted with its `core:archive/zip`).
 `tools/fetch_third_party.sh` clones the upstream Pocket TTS sources, at the

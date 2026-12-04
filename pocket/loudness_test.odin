@@ -2,6 +2,7 @@ package pocket
 
 import "core:log"
 import "core:math"
+import "core:mem"
 import "core:os"
 import "core:testing"
 import work "deps:oplat/work"
@@ -106,10 +107,17 @@ voices_speak_at_one_loudness :: proc(t: ^testing.T) {
 	for &v, i in voices do jobs[i] = {&v, "Each voice is a few megabytes, fetched the first time you use it.", options}
 	results := make([]Result, len(jobs), context.temp_allocator)
 	defer for &r in results do result_destroy(&r)
-	pool: work.Pool
-	testing.expect(t, work.pool_init(&pool, clamp(os.get_processor_core_count(), 1, 8) - 1))
-	synthesize_batch(&e, &pool, jobs, results)
-	work.pool_destroy(&pool)
+	Batch :: struct {
+		e:         ^Engine,
+		jobs:      []Job,
+		results:   []Result,
+		allocator: mem.Allocator,
+	}
+	batch := Batch{&e, jobs, results, context.allocator}
+	work.run_lanes(clamp(os.get_processor_core_count(), 1, 8), proc(data: rawptr) {
+		b := (^Batch)(data)
+		synthesize_batch(b.e, b.jobs, b.results, b.allocator)
+	}, &batch)
 
 	lo, hi := math.inf_f64(1), math.inf_f64(-1)
 	for &r, i in results {

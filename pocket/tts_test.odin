@@ -117,7 +117,7 @@ a_result_owns_its_memory :: proc(t: ^testing.T) {
 	mem.arena_init(&arena, backing)
 	jobs := []Job{{&voice, "The lamp is lit.", DEFAULT_OPTIONS}, {&voice, "", DEFAULT_OPTIONS}}
 	made: [2]Result
-	synthesize_batch(&e, nil, jobs, made[:], mem.arena_allocator(&arena))
+	synthesize_batch(&e, jobs, made[:], mem.arena_allocator(&arena))
 	testing.expect(t, made[0].err == nil && len(made[0].words) > 0, "the line failed")
 	testing.expect(t, made[1].err != nil, "an empty line did not fail")
 	track: mem.Tracking_Allocator
@@ -133,20 +133,20 @@ a_result_owns_its_memory :: proc(t: ^testing.T) {
 	// A result that already holds a line keeps its allocator: a later batch
 	// given another one adds to it there, its error too.
 	reused: [2]Result
-	synthesize_batch(&e, nil, jobs, reused[:], mem.arena_allocator(&arena))
+	synthesize_batch(&e, jobs, reused[:], mem.arena_allocator(&arena))
 	other: mem.Tracking_Allocator
 	mem.tracking_allocator_init(&other, context.allocator)
 	defer mem.tracking_allocator_destroy(&other)
-	synthesize_batch(&e, nil, jobs, reused[:], mem.tracking_allocator(&other))
+	synthesize_batch(&e, jobs, reused[:], mem.tracking_allocator(&other))
 	testing.expect(t, reused[0].err == nil && len(reused[0].chunks) == 2, "the reused line was not added to")
 	testing.expect(t, reused[1].err != nil, "an empty line did not fail")
 	for &r in reused do result_destroy(&r)
 	testing.expectf(t, len(other.allocation_map) == 0, "%d allocations of reused results left in the other allocator", len(other.allocation_map))
 }
 
-// A batch gives each line what `synthesize` gives it: with no pool, on a
-// pool whose tasks take lines as they come, and with its results in the
-// temp allocator.
+// A batch gives each line what `synthesize` gives it: on 3 lanes that take
+// lines as they come, and on a thread that is no lane with its results in
+// the temp allocator.
 @(test)
 a_batch_gives_each_line_its_own_samples :: proc(t: ^testing.T) {
 	e: Engine
@@ -159,24 +159,31 @@ a_batch_gives_each_line_its_own_samples :: proc(t: ^testing.T) {
 	for s, i in texts do jobs[i] = {&voice, s, DEFAULT_OPTIONS}
 
 	alone := make([]Result, len(jobs))
-	pooled := make([]Result, len(jobs))
+	on_lanes := make([]Result, len(jobs))
 	defer {
 		for &r in alone do result_destroy(&r)
-		for &r in pooled do result_destroy(&r)
+		for &r in on_lanes do result_destroy(&r)
 		delete(alone)
-		delete(pooled)
+		delete(on_lanes)
 	}
 	for &r, i in alone do r.err = synthesize(&e, &voice, texts[i], DEFAULT_OPTIONS, &r)
-	pool: work.Pool
-	testing.expect(t, work.pool_init(&pool, 2))
-	synthesize_batch(&e, &pool, jobs, pooled)
-	work.pool_destroy(&pool)
+	Batch :: struct {
+		e:         ^Engine,
+		jobs:      []Job,
+		results:   []Result,
+		allocator: mem.Allocator,
+	}
+	batch := Batch{&e, jobs, on_lanes, context.allocator}
+	work.run_lanes(3, proc(data: rawptr) {
+		b := (^Batch)(data)
+		synthesize_batch(b.e, b.jobs, b.results, b.allocator)
+	}, &batch)
 	in_temp := make([]Result, len(jobs), context.temp_allocator)
-	synthesize_batch(&e, nil, jobs, in_temp, context.temp_allocator)
+	synthesize_batch(&e, jobs, in_temp, context.temp_allocator)
 
 	for want, i in alone {
-		for got, k in ([]Result{pooled[i], in_temp[i]}) {
-			how := "on the pool" if k == 0 else "in the temp allocator"
+		for got, k in ([]Result{on_lanes[i], in_temp[i]}) {
+			how := "on 3 lanes" if k == 0 else "in the temp allocator"
 			testing.expectf(t, (got.err == nil) == (want.err == nil), "line %d %s: err %v, alone %v", i, how, got.err, want.err)
 			testing.expectf(t, slice.equal(got.audio[:], want.audio[:]), "line %d %s: other samples", i, how)
 			testing.expectf(t, len(got.words) == len(want.words), "line %d %s: %d words, alone %d", i, how, len(got.words), len(want.words))
@@ -184,53 +191,40 @@ a_batch_gives_each_line_its_own_samples :: proc(t: ^testing.T) {
 	}
 }
 
-// A batch run from a job whose stop flag is already set speaks no line, and
-// each line's result says so in its err: over the pool's lanes (3 lines),
-// on one lane (1 line) and with no pool (2 lines, on the job's thread). No
-// line runs, so no model is needed.
+// A batch run on lanes whose stop flag is already set speaks no line, and
+// each line's result says so in its err: on 3 lanes (3 lines, and 1, fewer
+// than the lanes) and on one (2 lines, on the caller). No line runs, so no
+// model is needed.
 @(test)
 a_stopped_batch_marks_the_lines_it_did_not_run :: proc(t: ^testing.T) {
-	pool: work.Pool
-	if !testing.expect(t, work.pool_init(&pool, 2)) do return
-	defer work.pool_destroy(&pool)
 	Run :: struct {
-		pool:      ^work.Pool,
 		jobs:      []Job,
 		results:   []Result,
 		allocator: mem.Allocator,
 	}
 	Case :: struct {
-		pool:  ^work.Pool,
-		count: int,
+		lanes, count: int,
 	}
-	for c in ([]Case{{&pool, 3}, {&pool, 1}, {nil, 2}}) {
-		count := c.count
-		jobs := make([]Job, count, context.temp_allocator)
-		results := make([]Result, count, context.temp_allocator)
-		run := Run{c.pool, jobs, results, context.allocator}
+	for c in ([]Case{{3, 3}, {3, 1}, {1, 2}}) {
+		jobs := make([]Job, c.count, context.temp_allocator)
+		results := make([]Result, c.count, context.temp_allocator)
+		run := Run{jobs, results, context.allocator}
 		stop := true
-		job := work.Job {
-			procedure = proc(data: rawptr) {
-				r := (^Run)(data)
-				synthesize_batch(nil, r.pool, r.jobs, r.results, r.allocator)
-			},
-			data      = &run,
-			stop      = &stop,
-		}
-		work.spawn(&pool, &job, .High)
-		work.join(&job)
+		work.run_lanes(c.lanes, proc(data: rawptr) {
+			r := (^Run)(data)
+			synthesize_batch(nil, r.jobs, r.results, r.allocator)
+		}, &run, &stop)
 		for &r in results {
-			testing.expectf(t, r.err != nil && len(r.audio) == 0, "a line of a stopped batch of %d says nothing of not running", count)
+			testing.expectf(t, r.err != nil && len(r.audio) == 0, "a line of a stopped batch of %d on %d lane(s) says nothing of not running", c.count, c.lanes)
 			result_destroy(&r)
 		}
 	}
 }
 
-// A job stopped while a batch's line runs lets that line finish and takes no
-// other: its lanes claim no line once the flag is set. The flag is set from
-// the batch's allocator, which the first line is the first to use; with no
-// pool the lines run in order on the job's thread, which a pool with no
-// threads runs the job on.
+// Lanes stopped while a batch's line runs let that line finish and take no
+// other: they claim no line once the flag is set. The flag is set from the
+// batch's allocator, which the first line is the first to use; on one lane
+// the lines run in order on the caller.
 @(test)
 a_batch_stopped_during_a_line_finishes_it_and_starts_no_other :: proc(t: ^testing.T) {
 	e: Engine
@@ -261,22 +255,13 @@ a_batch_stopped_during_a_line_finishes_it_and_starts_no_other :: proc(t: ^testin
 	results: [3]Result
 	defer for &r in results do result_destroy(&r)
 	run := Run{&e, jobs, results[:], {stopping_proc, &stopping}}
-	pool: work.Pool
-	if !testing.expect(t, work.pool_init(&pool, 0)) do return
-	defer work.pool_destroy(&pool)
-	job := work.Job {
-		procedure = proc(data: rawptr) {
-			r := (^Run)(data)
-			synthesize_batch(r.e, nil, r.jobs, r.results, r.allocator)
-		},
-		data      = &run,
-		stop      = &stop,
-	}
-	work.spawn(&pool, &job, .High)
-	work.join(&job)
-	testing.expectf(t, results[0].err == nil && len(results[0].audio) > 0, "the line running when the job stopped did not finish: %v", results[0].err)
+	work.run_lanes(1, proc(data: rawptr) {
+		r := (^Run)(data)
+		synthesize_batch(r.e, r.jobs, r.results, r.allocator)
+	}, &run, &stop)
+	testing.expectf(t, results[0].err == nil && len(results[0].audio) > 0, "the line running when the lanes stopped did not finish: %v", results[0].err)
 	for r, i in results[1:] {
-		testing.expectf(t, r.err != nil && len(r.audio) == 0, "line %d started after the job stopped", i + 1)
+		testing.expectf(t, r.err != nil && len(r.audio) == 0, "line %d started after the lanes stopped", i + 1)
 	}
 }
 
