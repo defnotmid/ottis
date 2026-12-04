@@ -183,6 +183,42 @@ a_batch_gives_each_line_its_own_samples :: proc(t: ^testing.T) {
 	}
 }
 
+// A batch run from a job whose stop flag is already set speaks no line, and
+// each line's result says so in its err, through the pool's tasks (3 lines)
+// and run's one-task path (1 line). No line runs, so no model is needed.
+@(test)
+a_stopped_batch_marks_the_lines_it_did_not_run :: proc(t: ^testing.T) {
+	pool: work.Pool
+	if !testing.expect(t, work.pool_init(&pool, 2)) do return
+	defer work.pool_destroy(&pool)
+	Run :: struct {
+		pool:      ^work.Pool,
+		jobs:      []Job,
+		results:   []Result,
+		allocator: mem.Allocator,
+	}
+	for count in ([]int{3, 1}) {
+		jobs := make([]Job, count, context.temp_allocator)
+		results := make([]Result, count, context.temp_allocator)
+		run := Run{&pool, jobs, results, context.allocator}
+		stop := true
+		job := work.Job {
+			procedure = proc(data: rawptr) {
+				r := (^Run)(data)
+				synthesize_batch(nil, r.pool, r.jobs, r.results, r.allocator)
+			},
+			data      = &run,
+			stop      = &stop,
+		}
+		work.spawn(&pool, &job, .High)
+		work.join(&job)
+		for &r in results {
+			testing.expectf(t, r.err != nil && len(r.audio) == 0, "a line of a stopped batch of %d says nothing of not running", count)
+			result_destroy(&r)
+		}
+	}
+}
+
 // A voice so far along the KV cache that a line cannot fit fails: it does not
 // return the part that fit, and the backbone never runs past the cache's end
 // (where ONNX Runtime fails on one platform and crashes on another).

@@ -532,6 +532,9 @@ Job :: struct {
 // size. Lines differ in length, so each of the pool's tasks takes the next
 // line not yet taken rather than a fixed range of them. A failed line
 // leaves its error in its result's `err`, and the others still complete.
+// Run from an oplat job whose stop flag is set, the pool takes no more
+// tasks (`work.run`): a line none took never runs, and its result's `err`
+// says so; a line already taken finishes.
 // Results come from `allocator` (one that already holds a line keeps its
 // own; see `Result`), which must be thread-safe when the pool
 // runs tasks at once. A line's scratch is the running thread's temp
@@ -556,8 +559,17 @@ synthesize_batch :: proc(e: ^Engine, pool: ^work.Pool, jobs: []Job, results: []R
 		}
 	}
 	b := Batch{e, jobs, results, allocator, 0}
-	if pool == nil do lines(&b, 0, len(jobs))
-	else do _ = work.run(pool, len(jobs), lines, &b)
+	if pool == nil {
+		lines(&b, 0, len(jobs))
+		return
+	}
+	if !work.run(pool, len(jobs), lines, &b) do return
+	// The lines are taken in order, so those from `next` on never ran.
+	for i in min(sync.atomic_load(&b.next), len(jobs)) ..< len(jobs) {
+		r := &results[i]
+		if r.allocator.procedure == nil do r.allocator = allocator
+		r.err = strings.clone("not spoken: the job the batch ran in was stopped", r.allocator)
+	}
 }
 
 @(private)
