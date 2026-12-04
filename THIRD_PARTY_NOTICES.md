@@ -21,7 +21,7 @@ presenting generated audio as genuine recordings of real people or events.
 ## Built into ottis
 
 Audio files are decoded and WAVs written by
-[oicut](https://github.com/defnotmid/oicut) v0.1.22 (`deps:oicut/audio`,
+[oicut](https://github.com/defnotmid/oicut) v0.1.23 (`deps:oicut/audio`,
 `deps:oicut/audio/wav`), and the mascot tool's PNGs by its image package;
 `synthesize_batch` shares lines out over the caller's lanes, from
 [oplat](https://github.com/defnotmid/oplat) v0.1.24 (`deps:oplat/work`). A
