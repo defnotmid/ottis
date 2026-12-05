@@ -8,8 +8,8 @@ through ONNX Runtime and writes a WAV plus a Whisper-style JSON of when each
 word is spoken, which onimite's `captions{}` reads as is.
 
 ```sh
-git clone -b v0.1.23 https://github.com/defnotmid/oicut ../oicut   # next to ottis
-git clone -b v0.1.24 https://github.com/defnotmid/oplat ../oplat   # next to ottis
+git clone -b v0.1.24 https://github.com/defnotmid/oicut ../oicut   # next to ottis
+git clone -b v0.1.26 https://github.com/defnotmid/oplat ../oplat   # next to ottis
 mkdir -p build
 odin build . -o:speed -collection:deps=.. -out:build/ottis
 build/ottis say "The keeper climbed the spiral stairs." -o line.wav -words line.json
@@ -118,9 +118,9 @@ Runtime C API, loaded at run time), `spm/` (SentencePiece Unigram
 tokenizer), `pocket/` (chunking, generation, loudness), `align/` (resampling, CTC
 forced alignment), `wav/` (audio files to mono, WAV writing), `main.odin`
 (CLI). `PLAN.md` holds the plan, including the native port. Audio decoding
-and WAV writing are [oicut](https://github.com/defnotmid/oicut) v0.1.23's,
+and WAV writing are [oicut](https://github.com/defnotmid/oicut) v0.1.24's,
 and the batch's lanes are [oplat](https://github.com/defnotmid/oplat)
-v0.1.24's: the two dependencies outside the Odin install. Clone them next
+v0.1.26's: the two dependencies outside the Odin install. Clone them next
 to ottis and build with `-collection:deps=..`. ottis builds with Odin `dev-2026-12` or
 later (the runtime is extracted with its `core:archive/zip`).
 `tools/fetch_third_party.sh` clones the upstream Pocket TTS sources, at the
